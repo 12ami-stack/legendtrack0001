@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSS 3D トラック フルーツ配送ゲーム</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #1a2a6c, #b21f1f, #fdbb2d); /* 夕暮れの空 */
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            user-select: none;
+        }
+
+        /* 3D空間の視点設定 */
+        #game-viewport {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            perspective: 800px; /* 3Dの奥行き感 */
+            perspective-origin: 50% 35%; /* カメラの高さ */
+            overflow: hidden;
+        }
+
+        /* 3Dの土台（カメラの動きを反映） */
+        #world {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+            /* 初期の俯瞰カメラアングル */
+            transform: rotateX(70deg) translateZ(-150px) translateY(100px);
+        }
+
+        /* --- 道路の3D描画 --- */
+        #road {
+            position: absolute;
+            width: 300px;
+            height: 5000px; /* 長い道路 */
+            background: #2c3e50;
+            left: 50%;
+            margin-left: -150px;
+            bottom: 0;
+            transform-style: preserve-3d;
+            /* 道路の中央白線（CSSアニメーションで手前に流す） */
+            background-image: linear-gradient(to bottom, #fff 50%, transparent 50%);
+            background-size: 10px 100px;
+            animation: drive 1s linear infinite;
+        }
+
+        @keyframes drive {
+            0% { background-position-y: 0px; }
+            100% { background-position-y: 100px; }
+        }
+
+        /* --- 果物アイテム（道路上に配置） --- */
+        .fruit {
+            position: absolute;
+            width: 51px;
+            height: 51px;
+            margin-left: -25.5px;
+            transform: translateZ(2px);
+            pointer-events: none;
+            filter: drop-shadow(0 3px 3px rgba(0,0,0,0.4));
+        }
+        .fruit.collected {
+            animation: pop 0.25s ease-out forwards;
+        }
+        @keyframes pop {
+            0%   { transform: translateZ(2px) scale(1); opacity: 1; }
+            100% { transform: translateZ(2px) scale(2.2); opacity: 0; }
+        }
+
+        /* --- SVGトラック --- */
+        #truck-container {
+            position: absolute;
+            bottom: 200px; /* プレイヤーの位置 */
+            left: 50%;
+            width: 100px;
+            height: 190px;
+            margin-left: -50px;
+            transform-style: preserve-3d;
+            transition: left 0.1s ease-out, transform 0.1s ease-out;
+        }
+        #truck-container svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+            filter: drop-shadow(0 6px 6px rgba(0,0,0,0.45));
+        }
+
+        /* --- UI表示 --- */
+        #ui-layer {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #fff;
+            z-index: 100;
+        }
+        h1 { margin: 0 0 5px 0; font-size: 1.8rem; text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+        p { margin: 0; font-size: 1.1rem; color: #f5f6fa; text-shadow: 0 1px 3px rgba(0,0,0,0.5); }
+        #fruit-score { font-size: 1.3rem; font-weight: bold; color: #fff8dc; }
+
+        /* 獲得ポップアップ */
+        #popup-layer {
+            position: absolute;
+            top: 40%;
+            width: 100%;
+            text-align: center;
+            z-index: 200;
+            pointer-events: none;
+        }
+        .popup-text {
+            display: inline-block;
+            font-size: 2rem;
+            font-weight: bold;
+            color: #fff59d;
+            text-shadow: 0 2px 6px rgba(0,0,0,0.6);
+            animation: floatUp 0.8s ease-out forwards;
+        }
+        @keyframes floatUp {
+            0%   { transform: translateY(0); opacity: 1; }
+            100% { transform: translateY(-40px); opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-viewport">
+        <!-- UI -->
+        <div id="ui-layer">
+            <h1>CSS 3D FRUIT DELIVERY TRUCK</h1>
+            <p>操作: キーボードの【← 】【 →】</p>
+            <p id="score">走行距離: 0 km</p>
+            <p id="fruit-score">🍎 果物: 0 個</p>
+        </div>
+
+        <div id="popup-layer"></div>
+
+        <!-- 3D空間 -->
+        <div id="world">
+            <!-- 道路（果物もこの中に配置される） -->
+            <div id="road"></div>
+
+            <!-- トラック本体（SVG） -->
+            <div id="truck-container">
+                <svg viewBox="0 0 100 190" xmlns="http://www.w3.org/2000/svg">
+                    <!-- 影 -->
+                    <ellipse cx="50" cy="185" rx="42" ry="6" fill="rgba(0,0,0,0.25)"/>
+
+                    <!-- キャビン屋根（後方に少し覗く） -->
+                    <rect x="15" y="0" width="70" height="18" rx="4" fill="#f1c40f"/>
+                    <rect x="15" y="0" width="70" height="18" rx="4" fill="none" stroke="#c8960c" stroke-width="1.5"/>
+
+                    <!-- 荷台コンテナ -->
+                    <rect x="6" y="16" width="88" height="150" rx="6" fill="#ecf0f1" stroke="#7f8c8d" stroke-width="2"/>
+                    <rect x="6" y="16" width="88" height="150" rx="6" fill="url(#panelShade)"/>
+
+                    <!-- 荷台のパネルライン -->
+                    <line x1="6" y1="60" x2="94" y2="60" stroke="#bdc3c7" stroke-width="1.5"/>
+                    <line x1="6" y1="105" x2="94" y2="105" stroke="#bdc3c7" stroke-width="1.5"/>
+
+                    <!-- 後方観音扉 -->
+                    <line x1="50" y1="16" x2="50" y2="150" stroke="#95a5a6" stroke-width="2"/>
+                    <rect x="14" y="70" width="14" height="22" rx="2" fill="#d63031"/>
+                    <rect x="72" y="70" width="14" height="22" rx="2" fill="#d63031"/>
+
+                    <!-- ロゴマーク -->
+                    <text x="50" y="42" font-size="14" font-family="Arial, sans-serif" font-weight="bold" fill="#e17055" text-anchor="middle">FRUIT</text>
+                    <text x="50" y="56" font-size="9" font-family="Arial, sans-serif" fill="#636e72" text-anchor="middle">EXPRESS</text>
+
+                    <!-- テールランプ -->
+                    <rect x="8" y="150" width="10" height="12" rx="2" fill="#e74c3c"/>
+                    <rect x="82" y="150" width="10" height="12" rx="2" fill="#e74c3c"/>
+                    <rect x="8" y="150" width="10" height="4" fill="#f9ca24"/>
+                    <rect x="82" y="150" width="10" height="4" fill="#f9ca24"/>
+
+                    <!-- バンパー -->
+                    <rect x="4" y="162" width="92" height="10" rx="3" fill="#2d3436"/>
+
+                    <!-- タイヤ -->
+                    <rect x="-4" y="60" width="10" height="26" rx="3" fill="#1e1e1e"/>
+                    <rect x="94" y="60" width="10" height="26" rx="3" fill="#1e1e1e"/>
+                    <rect x="-4" y="120" width="10" height="26" rx="3" fill="#1e1e1e"/>
+                    <rect x="94" y="120" width="10" height="26" rx="3" fill="#1e1e1e"/>
+
+                    <defs>
+                        <linearGradient id="panelShade" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stop-color="rgba(0,0,0,0.12)"/>
+                            <stop offset="15%" stop-color="rgba(255,255,255,0)"/>
+                            <stop offset="85%" stop-color="rgba(255,255,255,0)"/>
+                            <stop offset="100%" stop-color="rgba(0,0,0,0.12)"/>
+                        </linearGradient>
+                    </defs>
+                </svg>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const truck = document.getElementById('truck-container');
+        const road = document.getElementById('road');
+        const scoreElement = document.getElementById('score');
+        const fruitScoreElement = document.getElementById('fruit-score');
+        const popupLayer = document.getElementById('popup-layer');
+
+        // トラックが実際に取り得る横位置（%）＝レーン位置。移動は必ずこのリスト上のいずれか。
+        const LANES = [38, 41, 44, 47, 50, 53, 56, 59, 62];
+        let laneIndex = 4; // 50% からスタート
+        let truckX = LANES[laneIndex];
+        let distance = 0;
+        let fruitCount = 0;
+
+        // 道路のローカル座標(%) に変換 : 38% -> 0%, 62% -> 100%
+        function laneToRoadPercent(v) {
+            return ((v - 38) / (62 - 38)) * 100;
+        }
+
+        // --- トラックの移動制御（一段ずつレーン移動）---
+        function moveLeft() {
+            if (laneIndex > 0) {
+                laneIndex--;
+                truckX = LANES[laneIndex];
+                updateTruckPosition(-8);
+            }
+        }
+
+        function moveRight() {
+            if (laneIndex < LANES.length - 1) {
+                laneIndex++;
+                truckX = LANES[laneIndex];
+                updateTruckPosition(8);
+            }
+        }
+
+        // トラックの位置と、曲がる際のスラローム傾き（3D回転）を適用
+        function updateTruckPosition(tilt) {
+            truck.style.left = truckX + "%";
+            truck.style.transform = `rotateZ(${tilt}deg)`;
+            setTimeout(() => {
+                truck.style.transform = `rotateZ(0deg)`;
+            }, 100);
+        }
+
+        // --- キーボード操作入力 ---
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a') {
+                moveLeft();
+            } else if (e.key === 'ArrowRight' || e.key === 'd') {
+                moveRight();
+            }
+        });
+
+        // --- スコア（走行距離）のカウントアップ ---
+        setInterval(() => {
+            distance += 1;
+            scoreElement.innerText = `走行距離: ${distance} km`;
+        }, 200);
+
+        // ===================== 果物システム =====================
+
+        const FRUITS = [
+            { name: 'apple',  svg: `<svg viewBox="0 0 40 40"><path d="M20 8c-1-3-4-4-4-4s0 3 3 5" stroke="#2d5a1f" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M20 10c8 0 13 7 13 15s-6 12-13 12S7 33 7 25 12 10 20 10z" fill="#e74c3c"/><ellipse cx="15" cy="18" rx="3" ry="5" fill="rgba(255,255,255,0.35)"/></svg>` },
+            { name: 'orange', svg: `<svg viewBox="0 0 40 40"><rect x="18" y="4" width="4" height="5" rx="1" fill="#2d5a1f"/><circle cx="20" cy="23" r="15" fill="#f39c12"/><ellipse cx="15" cy="17" rx="3" ry="5" fill="rgba(255,255,255,0.3)"/></svg>` },
+            { name: 'banana', svg: `<svg viewBox="0 0 40 40"><path d="M9 30c0 0 3 6 12 6 10 0 15-8 15-14 0-2-2-3-3-1-2 8-8 11-14 11-6 0-8-3-8-3z" fill="#f4d03f" stroke="#d4ac0d" stroke-width="1"/></svg>` },
+            { name: 'grape',  svg: `<svg viewBox="0 0 40 40"><rect x="19" y="2" width="3" height="6" fill="#2d5a1f"/><circle cx="20" cy="12" r="6" fill="#8e44ad"/><circle cx="13" cy="18" r="6" fill="#8e44ad"/><circle cx="27" cy="18" r="6" fill="#8e44ad"/><circle cx="20" cy="24" r="6" fill="#8e44ad"/><circle cx="13" cy="30" r="6" fill="#8e44ad"/><circle cx="27" cy="30" r="6" fill="#8e44ad"/></svg>` }
+        ];
+
+        const ROAD_HEIGHT = 5000;
+        // トラックSVG上の「FRUIT」ロゴ文字の位置に当たり判定を合わせる
+        // truck-container: bottom 200px, height 190px → 世界オフセット 200〜390
+        // svg viewBox高さ190、FRUITの文字はy=42付近 → worldOffset = 390 - 42 = 348
+        const TRUCK_TOP = ROAD_HEIGHT - 348; // トラックの当たり判定基準位置（road内のtop値）
+        const TRUCK_ZONE = 40;               // 当たり判定の許容幅（FRUITの文字の高さ分）
+        // 道路のストライプは @keyframes drive で 100px / 1000ms 移動する。
+        // 果物は「道路に設置された物」として、その速度でのみ接近させる（独自に落ちてはこない）。
+        const TICK_INTERVAL = 40;            // ゲームループ間隔(ms)
+        const ROAD_SCROLL_PX_PER_MS = 100 / 1000;
+        const FRUIT_SPEED = ROAD_SCROLL_PX_PER_MS * TICK_INTERVAL; // 道路スクロールと同期した接近量
+        const SPAWN_INTERVAL = 14000;        // 果物の出現間隔(ms)（元の1/20）
+
+        let activeFruits = [];
+
+        function spawnFruit() {
+            const lane = LANES[Math.floor(Math.random() * LANES.length)];
+            const type = FRUITS[Math.floor(Math.random() * FRUITS.length)];
+
+            const el = document.createElement('div');
+            el.className = 'fruit';
+            el.innerHTML = type.svg;
+            el.style.left = laneToRoadPercent(lane) + "%";
+            el.style.top = "-40px";
+            road.appendChild(el);
+
+            activeFruits.push({
+                el,
+                lane,
+                top: -40,
+                collected: false
+            });
+        }
+
+        function showPopup(text) {
+            const p = document.createElement('div');
+            p.className = 'popup-text';
+            p.innerText = text;
+            popupLayer.innerHTML = '';
+            popupLayer.appendChild(p);
+            setTimeout(() => { p.remove(); }, 800);
+        }
+
+        function gameTick() {
+            for (let i = activeFruits.length - 1; i >= 0; i--) {
+                const f = activeFruits[i];
+                if (f.collected) continue;
+
+                f.top += FRUIT_SPEED;
+                f.el.style.top = f.top + "px";
+
+                // 当たり判定ゾーンに入ったか
+                if (Math.abs(f.top - TRUCK_TOP) < TRUCK_ZONE && f.lane === truckX) {
+                    f.collected = true;
+                    f.el.classList.add('collected');
+                    fruitCount++;
+                    fruitScoreElement.innerText = `🍎 果物: ${fruitCount} 個`;
+                    showPopup('+1 GET!');
+                    setTimeout(() => {
+                        f.el.remove();
+                    }, 300);
+                    activeFruits.splice(i, 1);
+                    continue;
+                }
+
+                // 通り過ぎた（取り逃した）場合は削除
+                if (f.top > ROAD_HEIGHT + 100) {
+                    f.el.remove();
+                    activeFruits.splice(i, 1);
+                }
+            }
+        }
+
+        setInterval(spawnFruit, SPAWN_INTERVAL);
+        setInterval(gameTick, TICK_INTERVAL);
+    </script>
+</body>
+</html>
